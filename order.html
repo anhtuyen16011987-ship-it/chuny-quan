@@ -55,13 +55,13 @@ function boot(){
  if(typeof firebase==='undefined'){show('<div class="ic">📶</div><p>Không kết nối được. Vui lòng kiểm tra mạng rồi tải lại trang.</p>');return}
  firebase.initializeApp(CFG);db=firebase.database();
  const au=firebase.auth();
- au.onAuthStateChanged(u=>{if(u)load();else au.signInAnonymously().catch(()=>show('<div class="ic">⚠️</div><p class="err">Chưa thể mở thực đơn. Vui lòng báo nhân viên quán.</p>'))})
+ au.onAuthStateChanged(u=>{if(u)load();else au.signInAnonymously().catch(e=>show('<div class="ic">⚠️</div><p class="err">Chưa thể mở thực đơn. Vui lòng báo nhân viên quán.</p><small>Mã lỗi: '+esc(e&&(e.code||e.message)||'?')+'</small>'))})
 }
 function load(){
  db.ref('public/menu').once('value').then(s=>{
-  const v=s.val();if(!v){show('<div class="ic">🕒</div><p>Quán chưa mở thực đơn. Vui lòng gọi nhân viên.</p>');return}
+  const v=s.val();if(!v){show('<div class="ic">🕒</div><p>Quán chưa mở thực đơn. Vui lòng gọi nhân viên.</p><small>Mã lỗi: menu-empty</small>');return}
   M=JSON.parse(v);cat=M.c[0];T=M.t.find(t=>t.id==ban)||null;draw()
- }).catch(()=>show('<div class="ic">⚠️</div><p class="err">Không tải được thực đơn. Vui lòng thử lại.</p>'))
+ }).catch(e=>show('<div class="ic">⚠️</div><p class="err">Không tải được thực đơn. Vui lòng thử lại.</p><small>Mã lỗi: '+esc(e&&(e.code||e.message)||'?')+'</small>'))
 }
 function lines(){return Object.keys(cart).map(id=>({m:M.m.find(x=>x.id==id),q:cart[id]})).filter(x=>x.m&&x.q>0)}
 function total(){return lines().reduce((a,l)=>a+l.m.p*l.q,0)}
