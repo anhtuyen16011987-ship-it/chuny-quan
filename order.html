@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CHUNY – Gọi món</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#fffaf0;color:#3b2312;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+button{font:inherit;border:0;cursor:pointer;background:none;color:inherit}
+header{background:#ffc83d;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:0;z-index:10}
+header b{font-size:18px}header span{background:#3b2312;color:#ffc83d;border-radius:14px;padding:4px 12px;font-weight:700;font-size:14px}
+.w{padding:12px 14px;max-width:560px;margin:0 auto}
+input[type=search],textarea,select{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:2px solid #ecd9a8;border-radius:14px;background:#fff;color:#3b2312}
+input:focus,textarea:focus{outline:0;border-color:#ffc83d}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0;scrollbar-width:none}
+.chip{white-space:nowrap;padding:8px 14px;border-radius:20px;background:#fff;border:2px solid #ecd9a8;font-weight:600;font-size:14px}
+.chip.on{background:#3b2312;color:#ffc83d;border-color:#3b2312}
+.it{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #f0e4c4}
+.it .nm{flex:1}.it .nm b{display:block;font-size:15px}.it .nm span{color:#b36b00;font-weight:700;font-size:14px}
+.qty{display:flex;align-items:center;gap:10px}.qty button{width:34px;height:34px;border-radius:50%;border:2px solid #3b2312;font-size:20px;line-height:1;font-weight:700}
+.qty button.pl{background:#3b2312;color:#ffc83d}.qty b{min-width:18px;text-align:center}
+.cnt{font-size:12px;color:#8a7350;margin:6px 2px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:#fffaf0;border-top:1px solid #ecd9a8}
+.bar button,.big{display:block;width:100%;max-width:560px;margin:0 auto;background:#3b2312;color:#ffc83d;font-weight:800;font-size:16px;padding:15px;border-radius:16px}
+.big:disabled{opacity:.5}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end}
+.sheet>div{background:#fffaf0;width:100%;max-width:560px;margin:0 auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:88vh;overflow:auto}
+.sheet h3{margin:0 0 8px}.ln{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f0e4c4}
+.tot{display:flex;justify-content:space-between;font-weight:800;font-size:18px;margin:12px 0}
+.msg{text-align:center;padding:40px 20px}.msg .ic{font-size:56px}.err{color:#c0392b}
+.ghost{display:block;margin:10px auto 0;color:#8a7350;text-decoration:underline}
+</style>
+</head>
+<body>
+<header><b>🧋 CHUNY Milk Tea &amp; Food</b><span id="tbn"></span></header>
+<div class="w" id="app"><div class="msg">Đang tải thực đơn…</div></div>
+<div class="bar" id="bar" style="display:none"><button id="cartb"></button></div>
+<div id="sh"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
+<script>
+const CFG={apiKey:"AIzaSyCqfTjcLxbXQNSfyeymJC5QyxzUb2P4trE",authDomain:"chuny-quan.firebaseapp.com",databaseURL:"https://chuny-quan-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"chuny-quan",storageBucket:"chuny-quan.firebasestorage.app",messagingSenderId:"1048539867513",appId:"1:1048539867513:web:9c2566aee6ee27e40727a8"};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const fmt=n=>Math.round(n).toLocaleString('vi-VN')+'đ';
+const nz=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();
+let M=null,T=null,cat='',qs='',cart={},note='',sending=false,db=null;
+const ban=new URLSearchParams(location.search).get('ban');
+
+function show(html){$('#app').innerHTML='<div class="msg">'+html+'</div>';$('#bar').style.display='none'}
+function boot(){
+ if(typeof firebase==='undefined'){show('<div class="ic">📶</div><p>Không kết nối được. Vui lòng kiểm tra mạng rồi tải lại trang.</p>');return}
+ firebase.initializeApp(CFG);db=firebase.database();
+ const au=firebase.auth();
+ au.onAuthStateChanged(u=>{if(u)load();else au.signInAnonymously().catch(()=>show('<div class="ic">⚠️</div><p class="err">Chưa thể mở thực đơn. Vui lòng báo nhân viên quán.</p>'))})
+}
+function load(){
+ db.ref('public/menu').once('value').then(s=>{
+  const v=s.val();if(!v){show('<div class="ic">🕒</div><p>Quán chưa mở thực đơn. Vui lòng gọi nhân viên.</p>');return}
+  M=JSON.parse(v);cat=M.c[0];T=M.t.find(t=>t.id==ban)||null;draw()
+ }).catch(()=>show('<div class="ic">⚠️</div><p class="err">Không tải được thực đơn. Vui lòng thử lại.</p>'))
+}
+function lines(){return Object.keys(cart).map(id=>({m:M.m.find(x=>x.id==id),q:cart[id]})).filter(x=>x.m&&x.q>0)}
+function total(){return lines().reduce((a,l)=>a+l.m.p*l.q,0)}
+function count(){return lines().reduce((a,l)=>a+l.q,0)}
+function item(m){const q=cart[m.id]||0;return `<div class="it"><div class="nm"><b>${esc(m.n)}</b><span>${fmt(m.p)}</span></div><div class="qty">${q?`<button data-a="q" data-i="${m.id}" data-j="-1">−</button><b>${q}</b>`:''}<button class="pl" data-a="q" data-i="${m.id}" data-j="1">+</button></div></div>`}
+function list(){const k=nz(qs).trim();if(!k)return M.m.filter(m=>m.c==cat).map(item).join('');
+ const w=k.split(/\s+/),r=M.m.map(m=>({m,n:nz(m.n)})).filter(x=>w.every(a=>x.n.includes(a))).sort((a,b)=>(b.n.startsWith(w[0])-a.n.startsWith(w[0]))||a.n.indexOf(w[0])-b.n.indexOf(w[0]));
+ return r.length?`<div class="cnt">${r.length} món phù hợp</div>`+r.map(x=>item(x.m)).join(''):`<div class="cnt" style="text-align:center;padding:20px">Không thấy món “${esc(qs)}”. Thử gõ ít chữ hơn.</div>`}
+function draw(){
+ $('#tbn').textContent=T?T.name:'';
+ if(!T){$('#app').innerHTML=`<div class="msg"><p><b>Bạn đang ngồi bàn nào?</b></p><select id="selt"><option value="">Chọn bàn…</option>${M.t.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>`;$('#bar').style.display='none';
+  $('#selt').onchange=e=>{T=M.t.find(t=>t.id==e.target.value)||null;if(T)draw()};return}
+ $('#app').innerHTML=`<input type="search" id="qs" placeholder="🔍 Tìm món (vd: tra sua, mi cay)..." autocomplete="off" value="${esc(qs)}"><div class="chips" id="chips" ${qs.trim()?'style="display:none"':''}>${M.c.map(c=>`<button class="chip ${c==cat?'on':''}" data-a="cat" data-i="${esc(c)}">${esc(c)}</button>`).join('')}</div><div id="list">${list()}</div>`;
+ bar()
+}
+function bar(){const n=count();$('#bar').style.display=n?'block':'none';$('#cartb').textContent=n?`🛒 Xem giỏ (${n} món) · ${fmt(total())}`:''}
+function cartSheet(){
+ const ls=lines();if(!ls.length){$('#sh').innerHTML='';return}
+ $('#sh').innerHTML=`<div class="sheet" data-a="shx"><div><h3>Đơn của bạn – ${esc(T.name)}</h3>${ls.map(l=>`<div class="ln"><span>${esc(l.m.n)}<br><small>${fmt(l.m.p)}</small></span><span class="qty"><button data-a="q2" data-i="${l.m.id}" data-j="-1">−</button><b>${l.q}</b><button class="pl" data-a="q2" data-i="${l.m.id}" data-j="1">+</button></span></div>`).join('')}<div class="tot"><span>Tạm tính</span><span>${fmt(total())}</span></div><textarea id="note" rows="2" maxlength="120" placeholder="Ghi chú cho quán (ít đá, không cay…)">${esc(note)}</textarea><button class="big" id="send" style="margin-top:12px" ${sending?'disabled':''}>${sending?'Đang gửi…':'Gửi đơn cho quán'}</button><button class="ghost" data-a="shc">Chọn thêm món</button></div></div>`
+}
+function done(){$('#sh').innerHTML='';cart={};note='';qs='';$('#app').innerHTML=`<div class="msg"><div class="ic">✅</div><h2>Đã gửi đơn!</h2><p>Nhân viên sẽ xác nhận và phục vụ tại <b>${esc(T.name)}</b>. Cảm ơn bạn!</p><button class="big" data-a="more">Gọi thêm món</button></div>`;$('#bar').style.display='none'}
+function send(){
+ if(sending||!T)return;const ls=lines();if(!ls.length)return;note=($('#note')?$('#note').value:note).trim().slice(0,120);sending=true;cartSheet();
+ const o={tb:+T.id,name:String(T.name).slice(0,40),items:ls.map(l=>({id:+l.m.id,q:Math.min(20,l.q)})),ts:firebase.database.ServerValue.TIMESTAMP};if(note)o.note=note;
+ db.ref('inbox').push(o).then(()=>{sending=false;done()}).catch(()=>{sending=false;cartSheet();alert('Chưa gửi được đơn. Vui lòng thử lại hoặc gọi nhân viên.')})
+}
+document.addEventListener('input',e=>{if(e.target.id!=='qs')return;qs=e.target.value;$('#list').innerHTML=list();$('#chips').style.display=qs.trim()?'none':''});
+document.addEventListener('click',e=>{
+ if(e.target.id==='cartb'){cartSheet();return}
+ if(e.target.id==='send'){send();return}
+ const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,i=el.dataset.i,j=+el.dataset.j;
+ if(a==='shx'){if(e.target===el)$('#sh').innerHTML='';return}
+ if(a==='shc'){$('#sh').innerHTML='';return}
+ if(a==='cat'){cat=i;draw();return}
+ if(a==='more'){draw();return}
+ if(a==='q'){cart[i]=Math.max(0,Math.min(20,(cart[i]||0)+j));$('#list').innerHTML=list();bar();return}
+ if(a==='q2'){const nt=$('#note');if(nt)note=nt.value;cart[i]=Math.max(0,Math.min(20,(cart[i]||0)+j));cartSheet();$('#list').innerHTML=list();bar();return}
+});
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "rules": {
+    ".read": "auth != null && root.child('staff').child(auth.uid).val() === true",
+    ".write": "auth != null && root.child('staff').child(auth.uid).val() === true",
+    "public": {
+      "menu": { ".read": "auth != null" }
+    },
+    "inbox": {
+      "$id": {
+        ".write": "auth != null && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['tb','items','ts'])",
+        "tb": { ".validate": "newData.isNumber()" },
+        "ts": { ".validate": "newData.isNumber() && newData.val() <= now" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "note": { ".validate": "newData.isString() && newData.val().length <= 120" },
+        "items": {
+          "$i": {
+            ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['id','q'])",
+            "id": { ".validate": "newData.isNumber()" },
+            "q": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
